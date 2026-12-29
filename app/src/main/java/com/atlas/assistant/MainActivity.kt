@@ -20,8 +20,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
 import com.google.firebase.Firebase
-import com.google.firebase.ai.GenerativeBackend
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
 import kotlinx.coroutines.launch
 
 private val Bg = Color(0xFF050B14)
@@ -29,7 +31,10 @@ private val Panel = Color(0xFF0B1726)
 private val Cyan = Color(0xFF38D9FF)
 private val Muted = Color(0xFF8AA6B8)
 
-data class ChatMessage(val text: String, val fromUser: Boolean)
+data class ChatMessage(
+    val text: String,
+    val fromUser: Boolean
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,6 +47,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AtlasApp() {
+
     var input by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
 
@@ -59,7 +65,7 @@ fun AtlasApp() {
     val model = remember {
         Firebase.ai(
             backend = GenerativeBackend.googleAI()
-        ).generativeModel("gemini-4-hydrogen")
+        ).generativeModel("gemini-2.5-flash")
     }
 
     MaterialTheme(
@@ -71,6 +77,7 @@ fun AtlasApp() {
             onSurface = Color.White
         )
     ) {
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -81,14 +88,18 @@ fun AtlasApp() {
                 )
                 .padding(18.dp)
         ) {
+
             Row(verticalAlignment = Alignment.CenterVertically) {
+
                 Column(modifier = Modifier.weight(1f)) {
+
                     Text(
                         "A.T.L.A.S.",
                         color = Cyan,
                         fontSize = 25.sp,
                         fontWeight = FontWeight.Bold
                     )
+
                     Text(
                         "AUTONOMOUS ASSISTANT • CORE 1.0",
                         color = Muted,
@@ -100,6 +111,7 @@ fun AtlasApp() {
                     color = Color(0xFF103344),
                     shape = RoundedCornerShape(20.dp)
                 ) {
+
                     Text(
                         if (isLoading) "● THINKING" else "● CORE ONLINE",
                         color = Cyan,
@@ -120,14 +132,24 @@ fun AtlasApp() {
                     .height(190.dp),
                 contentAlignment = Alignment.Center
             ) {
+
                 Box(
                     modifier = Modifier
                         .size(156.dp)
-                        .border(1.dp, Cyan.copy(alpha = 0.65f), CircleShape)
+                        .border(
+                            1.dp,
+                            Cyan.copy(alpha = 0.65f),
+                            CircleShape
+                        )
                         .padding(12.dp)
-                        .border(1.dp, Cyan.copy(alpha = 0.35f), CircleShape),
+                        .border(
+                            1.dp,
+                            Cyan.copy(alpha = 0.35f),
+                            CircleShape
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
+
                     Box(
                         modifier = Modifier
                             .size(92.dp)
@@ -144,6 +166,7 @@ fun AtlasApp() {
                             .border(1.dp, Cyan, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
+
                         Text(
                             "A",
                             color = Color.White,
@@ -186,12 +209,15 @@ fun AtlasApp() {
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+
                 items(messages) { message ->
+
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = if (message.fromUser)
                             Alignment.End else Alignment.Start
                     ) {
+
                         Text(
                             if (message.fromUser) "YOU" else "ATLAS",
                             color = if (message.fromUser)
@@ -205,6 +231,7 @@ fun AtlasApp() {
                                 Color(0xFF12364A) else Color(0xFF102132),
                             shape = RoundedCornerShape(12.dp)
                         ) {
+
                             Text(
                                 message.text,
                                 color = Color.White,
@@ -219,6 +246,7 @@ fun AtlasApp() {
             Spacer(Modifier.height(12.dp))
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
@@ -242,15 +270,19 @@ fun AtlasApp() {
                 Button(
                     enabled = !isLoading,
                     onClick = {
+
                         val text = input.trim()
 
                         if (text.isNotEmpty()) {
+
                             messages.add(ChatMessage(text, true))
                             input = ""
                             isLoading = true
 
                             scope.launch {
+
                                 try {
+
                                     val response =
                                         model.generateContent(text)
 
@@ -260,7 +292,9 @@ fun AtlasApp() {
                                     messages.add(
                                         ChatMessage(answer, false)
                                     )
+
                                 } catch (e: Exception) {
+
                                     messages.add(
                                         ChatMessage(
                                             "Ralat Gemini: ${
@@ -270,7 +304,9 @@ fun AtlasApp() {
                                             false
                                         )
                                     )
+
                                 } finally {
+
                                     isLoading = false
                                 }
                             }
@@ -285,6 +321,7 @@ fun AtlasApp() {
                         vertical = 17.dp
                     )
                 ) {
+
                     Text(
                         if (isLoading) "..." else "SEND",
                         color = Color.White,
