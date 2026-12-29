@@ -49,5 +49,8 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-ai")
 
+    // Firebase App Check Debug
+    implementation("com.google.firebase:firebase-appcheck-debug")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
