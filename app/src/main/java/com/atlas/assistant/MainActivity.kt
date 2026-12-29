@@ -77,7 +77,7 @@ fun AtlasApp() {
     val model = remember {
         Firebase.ai(
             backend = GenerativeBackend.googleAI()
-        ).generativeModel("gemini-2.5-flash")
+        ).generativeModel("gemini-3.5-flash-lite")
     }
 
     MaterialTheme(
