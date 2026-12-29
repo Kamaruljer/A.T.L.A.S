@@ -4,6 +4,7 @@ package com.atlas.assistant
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -15,8 +16,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -179,11 +183,15 @@ fun AtlasApp() {
                         contentAlignment = Alignment.Center
                     ) {
 
-                        Text(
-                            "A",
-                            color = Color.White,
-                            fontSize = 42.sp,
-                            fontWeight = FontWeight.Light
+                        Image(
+                            painter = painterResource(
+                                id = R.drawable.atlas_logo
+                            ),
+                            contentDescription = "ATLAS Avatar",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
                         )
                     }
                 }
@@ -345,7 +353,7 @@ fun AtlasApp() {
             Spacer(Modifier.height(8.dp))
 
             Text(
-                "FASA 2 • GEMINI AI INTEGRATION",
+                "FASA 01 • AI ARCHITECTURE",
                 color = Muted,
                 fontSize = 9.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
