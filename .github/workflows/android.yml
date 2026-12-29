@@ -31,6 +31,21 @@ jobs:
           echo "Checking AndroidManifest.xml..."
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('app/src/main/AndroidManifest.xml'); print('XML FORMAT: VALID')"
 
+      - name: Generate Debug Keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair \
+            -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -alias androiddebugkey \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass android \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -noprompt
+
       - name: Build APK
         run: |
           gradle assembleDebug --stacktrace > build.log 2>&1 || {
@@ -43,8 +58,7 @@ jobs:
           keytool -list -v \
             -keystore "$HOME/.android/debug.keystore" \
             -alias androiddebugkey \
-            -storepass android \
-            -keypass android | grep SHA256
+            -storepass android | grep SHA256
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
