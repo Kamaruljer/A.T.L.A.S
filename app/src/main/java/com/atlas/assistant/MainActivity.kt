@@ -25,9 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-import com.google.firebase.Firebase
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.GenerativeBackend
+import com.atlas.assistant.ai.FirebaseGeminiProvider
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 
@@ -78,10 +76,8 @@ fun AtlasApp() {
 
     val scope = rememberCoroutineScope()
 
-    val model = remember {
-        Firebase.ai(
-            backend = GenerativeBackend.googleAI()
-        ).generativeModel("gemini-3.5-flash-lite")
+    val aiProvider = remember {
+        FirebaseGeminiProvider()
     }
 
     MaterialTheme(
@@ -303,11 +299,8 @@ fun AtlasApp() {
 
                                 try {
 
-                                    val response =
-                                        model.generateContent(text)
-
-                                    val answer = response.text
-                                        ?: "Tiada jawapan diterima."
+                                    val answer =
+                                        aiProvider.generateReply(text)
 
                                     messages.add(
                                         ChatMessage(answer, false)
