@@ -1,9 +1,13 @@
 
 package com.atlas.assistant
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +29,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 
 import com.atlas.assistant.ai.FirebaseGeminiProvider
 import com.atlas.assistant.data.AtlasDatabase
@@ -63,10 +68,16 @@ fun AtlasApp() {
 
     var input by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
+    var voiceStatus by remember {
+        mutableStateOf("Suara belum diaktifkan")
+    }
+    var hasMicrophonePermission by remember {
+        mutableStateOf(false)
+    }
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    // Pangkalan data ATLAS
     val database = remember {
         AtlasDatabase.getDatabase(context)
     }
@@ -75,25 +86,123 @@ fun AtlasApp() {
         database.chatMessageDao()
     }
 
-    // Ambil semua sejarah perbualan
     val messages by dao.getAllMessages()
         .collectAsState(initial = emptyList())
 
-    // Rekod masa aplikasi mula dibuka
     val sessionStartTime = remember {
         System.currentTimeMillis()
     }
 
-    // Paparan mesej sesi semasa sahaja
     val visibleMessages = messages.filter {
         it.timestamp >= sessionStartTime
     }
 
-    val scope = rememberCoroutineScope()
-
-    // Enjin AI ATLAS
     val aiProvider = remember {
         FirebaseGeminiProvider()
+    }
+
+    val currentMessages by rememberUpdatedState(messages)
+    val currentLoading by rememberUpdatedState(isLoading)
+
+    val voiceCore = remember(context) {
+        AtlasVoiceCore(
+            context = context,
+            onCommand = { command ->
+
+                if (!currentLoading) {
+
+                    val history = currentMessages
+
+                    scope.launch {
+
+                        isLoading = true
+                        voiceCoreProcessingPlaceholder()
+
+                        try {
+                            dao.insertMessage(
+                                ChatMessageEntity(
+                                    message = command,
+                                    fromUser = true
+                                )
+                            )
+
+                            val answer = aiProvider.generateReply(
+                                message = command,
+                                history = history
+                            )
+
+                            dao.insertMessage(
+                                ChatMessageEntity(
+                                    message = answer,
+                                    fromUser = false
+                                )
+                            )
+
+                            // Jawapan ATLAS melalui suara
+                            voiceCoreSpeakPlaceholder()
+
+                        } catch (e: Exception) {
+
+                            val errorMessage =
+                                "Ralat: ${
+                                    e.localizedMessage
+                                        ?: "Sambungan gagal"
+                                }"
+
+                            dao.insertMessage(
+                                ChatMessageEntity(
+                                    message = errorMessage,
+                                    fromUser = false
+                                )
+                            )
+
+                        } finally {
+                            isLoading = false
+                        }
+                    }
+                }
+            },
+            onStatus = { status ->
+                voiceStatus = status
+            }
+        )
+    }
+
+    val permissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) { granted ->
+
+            hasMicrophonePermission = granted
+
+            if (granted) {
+                voiceCore.start()
+            } else {
+                voiceStatus = "Kebenaran mikrofon ditolak"
+            }
+        }
+
+    DisposableEffect(voiceCore) {
+        onDispose {
+            voiceCore.release()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
+        hasMicrophonePermission = granted
+
+        if (granted) {
+            voiceCore.start()
+        } else {
+            permissionLauncher.launch(
+                Manifest.permission.RECORD_AUDIO
+            )
+        }
     }
 
     MaterialTheme(
@@ -117,7 +226,6 @@ fun AtlasApp() {
                 .padding(18.dp)
         ) {
 
-            // HEADER
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -158,9 +266,16 @@ fun AtlasApp() {
                 }
             }
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(12.dp))
 
-            // ATLAS AVATAR
+            Text(
+                "VOICE: $voiceStatus",
+                color = Cyan,
+                fontSize = 11.sp
+            )
+
+            Spacer(Modifier.height(16.dp))
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -198,11 +313,7 @@ fun AtlasApp() {
                                 ),
                                 CircleShape
                             )
-                            .border(
-                                1.dp,
-                                Cyan,
-                                CircleShape
-                            ),
+                            .border(1.dp, Cyan, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
 
@@ -220,7 +331,7 @@ fun AtlasApp() {
                 }
 
                 Text(
-                    "A T L A S   /   READY",
+                    "A T L A S / READY",
                     color = Muted,
                     fontSize = 9.sp,
                     modifier = Modifier.align(
@@ -238,7 +349,6 @@ fun AtlasApp() {
 
             Spacer(Modifier.height(8.dp))
 
-            // RUANG PERBUALAN
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -256,9 +366,7 @@ fun AtlasApp() {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
 
-                // PENGENALAN ATLAS
                 item {
-
                     if (visibleMessages.isEmpty()) {
 
                         Column(
@@ -306,7 +414,6 @@ fun AtlasApp() {
                     }
                 }
 
-                // MESEJ SESI SEMASA
                 items(
                     items = visibleMessages,
                     key = { it.id }
@@ -321,12 +428,10 @@ fun AtlasApp() {
                     ) {
 
                         Text(
-                            if (message.fromUser) "YOU"
-                            else "ATLAS",
+                            if (message.fromUser) "YOU" else "ATLAS",
                             color = if (message.fromUser)
                                 Color(0xFFB9C8D2)
-                            else
-                                Cyan,
+                            else Cyan,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -334,8 +439,7 @@ fun AtlasApp() {
                         Surface(
                             color = if (message.fromUser)
                                 Color(0xFF12364A)
-                            else
-                                Color(0xFF102132),
+                            else Color(0xFF102132),
                             shape = RoundedCornerShape(12.dp)
                         ) {
 
@@ -352,16 +456,13 @@ fun AtlasApp() {
 
             Spacer(Modifier.height(12.dp))
 
-            // RUANG INPUT
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
 
                 OutlinedTextField(
                     value = input,
-                    onValueChange = {
-                        input = it
-                    },
+                    onValueChange = { input = it },
                     modifier = Modifier.weight(1f),
                     placeholder = {
                         Text(
@@ -373,9 +474,7 @@ fun AtlasApp() {
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Cyan,
-                        unfocusedBorderColor = Cyan.copy(
-                            alpha = 0.3f
-                        ),
+                        unfocusedBorderColor = Cyan.copy(alpha = 0.3f),
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White,
                         cursorColor = Cyan
@@ -392,17 +491,17 @@ fun AtlasApp() {
 
                         if (text.isNotEmpty()) {
 
-                            // Ambil semua sejarah sebelum mesej baharu disimpan
                             val history = messages
 
                             input = ""
                             isLoading = true
 
+                            voiceCore.setProcessing(true)
+
                             scope.launch {
 
                                 try {
 
-                                    // Simpan mesej pengguna
                                     dao.insertMessage(
                                         ChatMessageEntity(
                                             message = text,
@@ -410,13 +509,12 @@ fun AtlasApp() {
                                         )
                                     )
 
-                                    // Hantar mesej dan sejarah kepada AI
-                                    val answer = aiProvider.generateReply(
-                                        message = text,
-                                        history = history
-                                    )
+                                    val answer =
+                                        aiProvider.generateReply(
+                                            message = text,
+                                            history = history
+                                        )
 
-                                    // Simpan jawapan ATLAS
                                     dao.insertMessage(
                                         ChatMessageEntity(
                                             message = answer,
@@ -424,9 +522,10 @@ fun AtlasApp() {
                                         )
                                     )
 
+                                    voiceCore.speakReply(answer)
+
                                 } catch (e: Exception) {
 
-                                    // Paparkan ralat jika berlaku kegagalan
                                     dao.insertMessage(
                                         ChatMessageEntity(
                                             message = "Ralat: ${
@@ -438,7 +537,6 @@ fun AtlasApp() {
                                     )
 
                                 } finally {
-
                                     isLoading = false
                                 }
                             }
@@ -455,8 +553,7 @@ fun AtlasApp() {
                 ) {
 
                     Text(
-                        if (isLoading) "..."
-                        else "SEND",
+                        if (isLoading) "..." else "SEND",
                         color = Color.White,
                         fontSize = 11.sp
                     )
