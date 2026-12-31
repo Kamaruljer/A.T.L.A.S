@@ -74,12 +74,18 @@ fun AtlasApp() {
         database.chatMessageDao()
     }
 
+    // Ambil semua sejarah daripada pangkalan data
     val messages by dao.getAllMessages()
         .collectAsState(initial = emptyList())
 
-    // Masa aplikasi mula dibuka
+    // Rekod masa aplikasi mula dibuka
     val sessionStartTime = remember {
         System.currentTimeMillis()
+    }
+
+    // Paparkan mesej sesi semasa sahaja
+    val visibleMessages = messages.filter {
+        it.timestamp >= sessionStartTime
     }
 
     val scope = rememberCoroutineScope()
@@ -234,8 +240,37 @@ fun AtlasApp() {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
 
+                // Paparan sapaan apabila sesi masih kosong
+                item {
+                    if (visibleMessages.isEmpty()) {
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 35.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+
+                            Text(
+                                "Salam, Tuan.",
+                                color = Cyan,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Spacer(Modifier.height(8.dp))
+
+                            Text(
+                                "A.T.L.A.S. sedia membantu Tuan.",
+                                color = Muted,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+
                 items(
-                    items = messages,
+                    items = visibleMessages,
                     key = { it.id }
                 ) { message ->
 
@@ -302,7 +337,10 @@ fun AtlasApp() {
 
                         if (text.isNotEmpty()) {
 
-                            val history = messages
+                            // Gunakan sejarah lama sebagai konteks AI
+                            val history = messages.filter {
+                                it.timestamp < sessionStartTime
+                            } + visibleMessages
 
                             input = ""
                             isLoading = true
@@ -311,6 +349,7 @@ fun AtlasApp() {
 
                                 try {
 
+                                    // Simpan mesej pengguna
                                     dao.insertMessage(
                                         ChatMessageEntity(
                                             message = text,
@@ -318,11 +357,13 @@ fun AtlasApp() {
                                         )
                                     )
 
+                                    // Hantar mesej bersama sejarah
                                     val answer = aiProvider.generateReply(
                                         message = text,
                                         history = history
                                     )
 
+                                    // Simpan jawapan ATLAS
                                     dao.insertMessage(
                                         ChatMessageEntity(
                                             message = answer,
