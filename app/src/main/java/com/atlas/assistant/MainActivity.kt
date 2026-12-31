@@ -4,10 +4,12 @@ package com.atlas.assistant
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,6 +70,8 @@ fun AtlasApp() {
 
     var input by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
+    var voiceEnabled by remember { mutableStateOf(false) }
+
     var voiceStatus by remember {
         mutableStateOf("Suara belum diaktifkan")
     }
@@ -98,15 +102,13 @@ fun AtlasApp() {
         FirebaseGeminiProvider()
     }
 
-    // Sentiasa gunakan data perbualan terkini.
     val latestMessages by rememberUpdatedState(messages)
+    val latestLoading by rememberUpdatedState(isLoading)
 
-    // Rujukan Voice Core.
     val voiceCoreReference = remember {
         mutableStateOf<AtlasVoiceCore?>(null)
     }
 
-    // Bina Voice Core.
     val voiceCore = remember(context) {
 
         AtlasVoiceCore(
@@ -114,9 +116,7 @@ fun AtlasApp() {
 
             onCommand = { command ->
 
-                if (!isLoading) {
-
-                    voiceCoreReference.value?.setProcessing(true)
+                if (!latestLoading) {
 
                     scope.launch {
 
@@ -150,7 +150,7 @@ fun AtlasApp() {
                         } catch (e: Exception) {
 
                             val errorMessage =
-                                "Ralat: ${
+                                "Maaf, Tuan. Berlaku ralat: ${
                                     e.localizedMessage
                                         ?: "Sambungan gagal"
                                 }"
@@ -181,20 +181,48 @@ fun AtlasApp() {
 
     voiceCoreReference.value = voiceCore
 
-    // Permintaan kebenaran mikrofon.
+    // Kebenaran mikrofon
+
     val permissionLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { granted ->
 
             if (granted) {
+                voiceEnabled = true
                 voiceCore.start()
             } else {
+                voiceEnabled = false
                 voiceStatus = "Kebenaran mikrofon ditolak"
             }
         }
 
-    // Lepaskan sumber suara apabila aplikasi ditutup.
+    // Kawalan pengaktifan suara
+
+    fun enableVoice() {
+
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (granted) {
+            voiceEnabled = true
+            voiceCore.start()
+        } else {
+            permissionLauncher.launch(
+                Manifest.permission.RECORD_AUDIO
+            )
+        }
+    }
+
+    fun disableVoice() {
+        voiceEnabled = false
+        voiceCore.stop()
+    }
+
+    // Lepaskan sumber apabila skrin ditutup
+
     DisposableEffect(voiceCore) {
 
         onDispose {
@@ -203,21 +231,10 @@ fun AtlasApp() {
         }
     }
 
-    // Semak kebenaran mikrofon ketika aplikasi dibuka.
+    // Pengaktifan pertama
+
     LaunchedEffect(Unit) {
-
-        val granted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (granted) {
-            voiceCore.start()
-        } else {
-            permissionLauncher.launch(
-                Manifest.permission.RECORD_AUDIO
-            )
-        }
+        enableVoice()
     }
 
     MaterialTheme(
@@ -242,6 +259,7 @@ fun AtlasApp() {
         ) {
 
             // HEADER
+
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -284,15 +302,52 @@ fun AtlasApp() {
 
             Spacer(Modifier.height(12.dp))
 
-            Text(
-                "VOICE: $voiceStatus",
-                color = Cyan,
-                fontSize = 11.sp
-            )
+            // STATUS DAN KAWALAN SUARA
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                Text(
+                    "VOICE: $voiceStatus",
+                    color = Cyan,
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Button(
+                    onClick = {
+                        if (voiceEnabled) {
+                            disableVoice()
+                        } else {
+                            enableVoice()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (voiceEnabled)
+                            Color(0xFF8B3030)
+                        else
+                            Color(0xFF087FA0)
+                    ),
+                    contentPadding = PaddingValues(
+                        horizontal = 12.dp,
+                        vertical = 7.dp
+                    )
+                ) {
+
+                    Text(
+                        if (voiceEnabled) "MATIKAN"
+                        else "HIDUPKAN",
+                        fontSize = 10.sp
+                    )
+                }
+            }
 
             Spacer(Modifier.height(16.dp))
 
             // ATLAS AVATAR
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -367,6 +422,7 @@ fun AtlasApp() {
             Spacer(Modifier.height(8.dp))
 
             // RUANG PERBUALAN
+
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -476,6 +532,7 @@ fun AtlasApp() {
             Spacer(Modifier.height(12.dp))
 
             // INPUT TEKS
+
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -546,15 +603,20 @@ fun AtlasApp() {
 
                                 } catch (e: Exception) {
 
+                                    val errorMessage =
+                                        "Ralat: ${
+                                            e.localizedMessage
+                                                ?: "Sambungan gagal"
+                                        }"
+
                                     dao.insertMessage(
                                         ChatMessageEntity(
-                                            message = "Ralat: ${
-                                                e.localizedMessage
-                                                    ?: "Sambungan gagal"
-                                            }",
+                                            message = errorMessage,
                                             fromUser = false
                                         )
                                     )
+
+                                    voiceCore.speakReply(errorMessage)
 
                                 } finally {
                                     isLoading = false
