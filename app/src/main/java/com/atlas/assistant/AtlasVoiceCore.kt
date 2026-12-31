@@ -3,6 +3,7 @@ package com.atlas.assistant
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
@@ -22,11 +23,13 @@ class AtlasVoiceCore(
     private val handler = Handler(Looper.getMainLooper())
 
     private var recognizer: SpeechRecognizer? = null
-    private var textToSpeech: TextToSpeech? = null
+    private var tts: TextToSpeech? = null
 
-    private var isActive = false
-    private var isReady = false
-    private var isWaitingForCommand = false
+    private var active = false
+    private var ready = false
+    private var waitingForCommand = false
+    private var speaking = false
+    private var processing = false
 
     private val speechIntent = Intent(
         RecognizerIntent.ACTION_RECOGNIZE_SPEECH
@@ -41,7 +44,7 @@ class AtlasVoiceCore(
         )
         putExtra(
             RecognizerIntent.EXTRA_PARTIAL_RESULTS,
-            true
+            false
         )
         putExtra(
             RecognizerIntent.EXTRA_MAX_RESULTS,
@@ -54,72 +57,118 @@ class AtlasVoiceCore(
             recognizer = SpeechRecognizer.createSpeechRecognizer(
                 appContext
             )
-
-            recognizer?.setRecognitionListener(
-                recognitionListener
-            )
+            recognizer?.setRecognitionListener(listener)
         } else {
             onStatus("Pengecaman suara tidak tersedia")
         }
 
-        textToSpeech = TextToSpeech(appContext) { result ->
-
+        tts = TextToSpeech(appContext) { result ->
             if (result == TextToSpeech.SUCCESS) {
-
-                val languageResult = textToSpeech?.setLanguage(
+                val language = tts?.setLanguage(
                     Locale("ms", "MY")
                 )
 
-                isReady =
-                    languageResult != TextToSpeech.LANG_MISSING_DATA &&
-                    languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+                ready =
+                    language != TextToSpeech.LANG_MISSING_DATA &&
+                    language != TextToSpeech.LANG_NOT_SUPPORTED
 
-                if (!isReady) {
-                    textToSpeech?.setLanguage(Locale.US)
+                if (!ready) {
+                    tts?.setLanguage(Locale.getDefault())
                     onStatus("Bahasa Melayu tidak tersedia")
                 }
+            } else {
+                onStatus("Enjin suara gagal dimulakan")
             }
         }
+
+        tts?.setOnUtteranceProgressListener(
+            object : UtteranceProgressListener() {
+
+                override fun onStart(utteranceId: String?) {
+                    handler.post {
+                        speaking = true
+                        onStatus("ATLAS sedang bercakap")
+                    }
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    handler.post {
+                        speaking = false
+
+                        if (active && !processing) {
+                            if (waitingForCommand) {
+                                listen()
+                            } else {
+                                listen()
+                            }
+                        }
+                    }
+                }
+
+                override fun onError(utteranceId: String?) {
+                    handler.post {
+                        speaking = false
+                        restartListening()
+                    }
+                }
+            }
+        )
     }
 
     fun start() {
-
         if (recognizer == null) {
             onStatus("Pengecaman suara tidak tersedia")
             return
         }
 
-        isActive = true
-        isWaitingForCommand = false
+        active = true
+        waitingForCommand = false
+        processing = false
 
+        onStatus("Menunggu panggilan ATLAS")
         listen()
     }
 
     fun stop() {
-
-        isActive = false
-        isWaitingForCommand = false
+        active = false
+        waitingForCommand = false
+        processing = false
+        speaking = false
 
         handler.removeCallbacksAndMessages(null)
 
         recognizer?.cancel()
-        textToSpeech?.stop()
+        tts?.stop()
 
         onStatus("Suara tidak aktif")
     }
 
+    fun setProcessing(value: Boolean) {
+        processing = value
+
+        if (value) {
+            waitingForCommand = false
+            recognizer?.cancel()
+            onStatus("ATLAS sedang berfikir")
+        }
+    }
+
     fun speakReply(message: String) {
+        if (!active) return
 
-        if (!isActive) return
-
-        onStatus("ATLAS sedang bercakap")
-
-        if (!isReady) {
-            onStatus("Sistem suara belum bersedia")
+        if (!ready) {
+            onStatus("Enjin suara belum bersedia")
+            restartListening()
             return
         }
 
-        textToSpeech?.speak(
+        processing = false
+        waitingForCommand = false
+        speaking = true
+
+        recognizer?.cancel()
+
+        tts?.speak(
             message,
             TextToSpeech.QUEUE_FLUSH,
             null,
@@ -128,40 +177,28 @@ class AtlasVoiceCore(
     }
 
     private fun listen() {
-
-        if (!isActive) return
+        if (!active || processing || speaking) return
 
         handler.postDelayed({
+            if (!active || processing || speaking) return@postDelayed
 
-            if (isActive) {
-
-                try {
-                    recognizer?.startListening(speechIntent)
-                    onStatus(
-                        if (isWaitingForCommand)
-                            "Mendengar arahan"
-                        else
-                            "Menunggu ATLAS"
-                    )
-                } catch (e: Exception) {
-                    restartListening()
-                }
+            try {
+                recognizer?.startListening(speechIntent)
+            } catch (_: Exception) {
+                restartListening()
             }
-
-        }, 400)
+        }, 500)
     }
 
     private fun restartListening() {
-
-        if (!isActive) return
+        if (!active || processing || speaking) return
 
         handler.postDelayed({
             listen()
-        }, 1000)
+        }, 1200)
     }
 
     private fun detectWakeWord(text: String): String? {
-
         val normalized = text
             .lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9 ]"), " ")
@@ -176,7 +213,6 @@ class AtlasVoiceCore(
         )
 
         for (word in wakeWords) {
-
             val position = normalized.indexOf(word)
 
             if (position >= 0) {
@@ -189,124 +225,100 @@ class AtlasVoiceCore(
         return null
     }
 
-    private val recognitionListener =
-        object : RecognitionListener {
+    private fun processRecognizedText(text: String) {
+        if (!active || processing || speaking) return
 
-            override fun onReadyForSpeech(params: android.os.Bundle?) {}
-
-            override fun onBeginningOfSpeech() {}
-
-            override fun onRmsChanged(rmsdB: Float) {}
-
-            override fun onBufferReceived(buffer: ByteArray?) {}
-
-            override fun onEndOfSpeech() {}
-
-            override fun onError(error: Int) {
-
-                restartListening()
-            }
-
-            override fun onResults(results: android.os.Bundle?) {
-
-                val matches = results?.getStringArrayList(
-                    SpeechRecognizer.RESULTS_RECOGNITION
-                )
-
-                val recognizedText = matches?.firstOrNull()
-                    ?.trim()
-                    .orEmpty()
-
-                if (recognizedText.isBlank()) {
-                    restartListening()
-                    return
-                }
-
-                if (isWaitingForCommand) {
-
-                    isWaitingForCommand = false
-
-                    onStatus("Arahan diterima")
-                    onCommand(recognizedText)
-
-                } else {
-
-                    val command = detectWakeWord(recognizedText)
-
-                    if (command != null) {
-
-                        isWaitingForCommand = true
-
-                        onStatus("ATLAS diaktifkan")
-
-                        if (command.isNotBlank()) {
-                            isWaitingForCommand = false
-                            onCommand(command)
-                        } else {
-                            speakWakeResponse()
-                        }
-
-                    } else {
-                        restartListening()
-                    }
-                }
-            }
-
-            override fun onPartialResults(
-                partialResults: android.os.Bundle?
-            ) {}
-
-            override fun onEvent(
-                eventType: Int,
-                params: android.os.Bundle?
-            ) {}
-        }
-
-    private fun speakWakeResponse() {
-
-        if (!isActive) return
-
-        if (!isReady) {
-            restartListening()
+        if (waitingForCommand) {
+            waitingForCommand = false
+            processing = true
+            onStatus("Arahan diterima")
+            onCommand(text)
             return
         }
 
-        textToSpeech?.speak(
-            "Ya, Tuan. Saya mendengar.",
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "ATLAS_WAKE"
-        )
+        val command = detectWakeWord(text)
 
-        textToSpeech?.setOnUtteranceProgressListener(
-            object : UtteranceProgressListener() {
-
-                override fun onStart(utteranceId: String?) {}
-
-                override fun onDone(utteranceId: String?) {
-
-                    if (utteranceId == "ATLAS_WAKE") {
-                        handler.post {
-                            listen()
-                        }
-                    }
-                }
-
-                override fun onError(utteranceId: String?) {
-                    restartListening()
-                }
+        if (command != null) {
+            if (command.isNotBlank()) {
+                processing = true
+                onStatus("Arahan diterima")
+                onCommand(command)
+            } else {
+                waitingForCommand = true
+                onStatus("Ya, Tuan. Saya mendengar.")
+                speakWakeResponse()
             }
-        )
+        } else {
+            restartListening()
+        }
+    }
+
+    private fun speakWakeResponse() {
+        if (!active) return
+
+        if (ready) {
+            speaking = true
+            tts?.speak(
+                "Ya, Tuan. Saya mendengar.",
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "ATLAS_WAKE"
+            )
+        } else {
+            listen()
+        }
+    }
+
+    private val listener = object : RecognitionListener {
+
+        override fun onReadyForSpeech(params: Bundle?) {
+            onStatus(
+                if (waitingForCommand) "Mendengar arahan"
+                else "Menunggu panggilan ATLAS"
+            )
+        }
+
+        override fun onBeginningOfSpeech() {}
+
+        override fun onRmsChanged(rmsdB: Float) {}
+
+        override fun onBufferReceived(buffer: ByteArray?) {}
+
+        override fun onEndOfSpeech() {}
+
+        override fun onError(error: Int) {
+            restartListening()
+        }
+
+        override fun onResults(results: Bundle?) {
+            val matches = results?.getStringArrayList(
+                SpeechRecognizer.RESULTS_RECOGNITION
+            )
+
+            val text = matches?.firstOrNull()?.trim().orEmpty()
+
+            if (text.isNotBlank()) {
+                processRecognizedText(text)
+            } else {
+                restartListening()
+            }
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) {}
+
+        override fun onEvent(
+            eventType: Int,
+            params: Bundle?
+        ) {}
     }
 
     fun release() {
-
         stop()
 
         recognizer?.destroy()
         recognizer = null
 
-        textToSpeech?.shutdown()
-        textToSpeech = null
+        tts?.shutdown()
+        tts = null
     }
 }
