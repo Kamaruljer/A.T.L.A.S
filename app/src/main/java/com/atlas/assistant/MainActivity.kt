@@ -297,6 +297,9 @@ fun AtlasApp() {
 
                         if (text.isNotEmpty()) {
 
+                            // Ambil sejarah sebelum mesej baharu disimpan
+                            val history = messages
+
                             input = ""
                             isLoading = true
 
@@ -312,9 +315,11 @@ fun AtlasApp() {
                                         )
                                     )
 
-                                    // Dapatkan jawapan AI
-                                    val answer =
-                                        aiProvider.generateReply(text)
+                                    // Hantar mesej bersama sejarah terdahulu
+                                    val answer = aiProvider.generateReply(
+                                        message = text,
+                                        history = history
+                                    )
 
                                     // Simpan jawapan ATLAS
                                     dao.insertMessage(
