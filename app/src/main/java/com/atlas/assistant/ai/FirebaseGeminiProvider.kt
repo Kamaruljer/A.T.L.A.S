@@ -1,6 +1,7 @@
 
 package com.atlas.assistant.ai
 
+import com.atlas.assistant.data.ChatMessageEntity
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
@@ -65,11 +66,23 @@ class FirebaseGeminiProvider : AIProvider {
         }
     )
 
-    private val chat = model.startChat()
-
     override suspend fun generateReply(
-        message: String
+        message: String,
+        history: List<ChatMessageEntity>
     ): String {
+
+        val chatHistory = history.map { previousMessage ->
+
+            content(
+                role = if (previousMessage.fromUser) "user" else "model"
+            ) {
+                text(previousMessage.message)
+            }
+        }
+
+        val chat = model.startChat(
+            history = chatHistory
+        )
 
         val response = chat.sendMessage(message)
 
