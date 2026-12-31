@@ -20,12 +20,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 import com.atlas.assistant.ai.FirebaseGeminiProvider
+import com.atlas.assistant.data.AtlasDatabase
+import com.atlas.assistant.data.ChatMessageEntity
+
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 
@@ -35,11 +39,6 @@ private val Bg = Color(0xFF050B14)
 private val Panel = Color(0xFF0B1726)
 private val Cyan = Color(0xFF38D9FF)
 private val Muted = Color(0xFF8AA6B8)
-
-data class ChatMessage(
-    val text: String,
-    val fromUser: Boolean
-)
 
 class MainActivity : ComponentActivity() {
 
@@ -65,14 +64,18 @@ fun AtlasApp() {
     var input by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
 
-    val messages = remember {
-        mutableStateListOf(
-            ChatMessage(
-                "Sistem ATLAS Core dimulakan. Saya sedia menerima arahan.",
-                false
-            )
-        )
+    val context = LocalContext.current
+
+    val database = remember {
+        AtlasDatabase.getDatabase(context)
     }
+
+    val dao = remember {
+        database.chatMessageDao()
+    }
+
+    val messages by dao.getAllMessages()
+        .collectAsState(initial = emptyList())
 
     val scope = rememberCoroutineScope()
 
@@ -226,7 +229,10 @@ fun AtlasApp() {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
 
-                items(messages) { message ->
+                items(
+                    items = messages,
+                    key = { it.id }
+                ) { message ->
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -249,7 +255,7 @@ fun AtlasApp() {
                         ) {
 
                             Text(
-                                message.text,
+                                message.message,
                                 color = Color.White,
                                 fontSize = 14.sp,
                                 modifier = Modifier.padding(11.dp)
@@ -291,7 +297,6 @@ fun AtlasApp() {
 
                         if (text.isNotEmpty()) {
 
-                            messages.add(ChatMessage(text, true))
                             input = ""
                             isLoading = true
 
@@ -299,22 +304,35 @@ fun AtlasApp() {
 
                                 try {
 
+                                    // Simpan mesej pengguna
+                                    dao.insertMessage(
+                                        ChatMessageEntity(
+                                            message = text,
+                                            fromUser = true
+                                        )
+                                    )
+
+                                    // Dapatkan jawapan AI
                                     val answer =
                                         aiProvider.generateReply(text)
 
-                                    messages.add(
-                                        ChatMessage(answer, false)
+                                    // Simpan jawapan ATLAS
+                                    dao.insertMessage(
+                                        ChatMessageEntity(
+                                            message = answer,
+                                            fromUser = false
+                                        )
                                     )
 
                                 } catch (e: Exception) {
 
-                                    messages.add(
-                                        ChatMessage(
-                                            "Ralat Gemini: ${
+                                    dao.insertMessage(
+                                        ChatMessageEntity(
+                                            message = "Ralat: ${
                                                 e.localizedMessage
                                                     ?: "Sambungan gagal"
                                             }",
-                                            false
+                                            fromUser = false
                                         )
                                     )
 
