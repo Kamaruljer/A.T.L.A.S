@@ -71,9 +71,6 @@ fun AtlasApp() {
     var voiceStatus by remember {
         mutableStateOf("Suara belum diaktifkan")
     }
-    var hasMicrophonePermission by remember {
-        mutableStateOf(false)
-    }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -101,24 +98,34 @@ fun AtlasApp() {
         FirebaseGeminiProvider()
     }
 
-    val currentMessages by rememberUpdatedState(messages)
-    val currentLoading by rememberUpdatedState(isLoading)
+    // Sentiasa gunakan data perbualan terkini.
+    val latestMessages by rememberUpdatedState(messages)
 
+    // Rujukan Voice Core.
+    val voiceCoreReference = remember {
+        mutableStateOf<AtlasVoiceCore?>(null)
+    }
+
+    // Bina Voice Core.
     val voiceCore = remember(context) {
+
         AtlasVoiceCore(
             context = context,
+
             onCommand = { command ->
 
-                if (!currentLoading) {
+                if (!isLoading) {
 
-                    val history = currentMessages
+                    voiceCoreReference.value?.setProcessing(true)
 
                     scope.launch {
 
                         isLoading = true
-                        voiceCoreProcessingPlaceholder()
 
                         try {
+
+                            val history = latestMessages
+
                             dao.insertMessage(
                                 ChatMessageEntity(
                                     message = command,
@@ -138,8 +145,7 @@ fun AtlasApp() {
                                 )
                             )
 
-                            // Jawapan ATLAS melalui suara
-                            voiceCoreSpeakPlaceholder()
+                            voiceCoreReference.value?.speakReply(answer)
 
                         } catch (e: Exception) {
 
@@ -156,24 +162,30 @@ fun AtlasApp() {
                                 )
                             )
 
+                            voiceCoreReference.value?.speakReply(
+                                errorMessage
+                            )
+
                         } finally {
                             isLoading = false
                         }
                     }
                 }
             },
+
             onStatus = { status ->
                 voiceStatus = status
             }
         )
     }
 
+    voiceCoreReference.value = voiceCore
+
+    // Permintaan kebenaran mikrofon.
     val permissionLauncher =
         rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.RequestPermission()
+            ActivityResultContracts.RequestPermission()
         ) { granted ->
-
-            hasMicrophonePermission = granted
 
             if (granted) {
                 voiceCore.start()
@@ -182,19 +194,22 @@ fun AtlasApp() {
             }
         }
 
+    // Lepaskan sumber suara apabila aplikasi ditutup.
     DisposableEffect(voiceCore) {
+
         onDispose {
             voiceCore.release()
+            voiceCoreReference.value = null
         }
     }
 
+    // Semak kebenaran mikrofon ketika aplikasi dibuka.
     LaunchedEffect(Unit) {
+
         val granted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
-
-        hasMicrophonePermission = granted
 
         if (granted) {
             voiceCore.start()
@@ -226,6 +241,7 @@ fun AtlasApp() {
                 .padding(18.dp)
         ) {
 
+            // HEADER
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -276,6 +292,7 @@ fun AtlasApp() {
 
             Spacer(Modifier.height(16.dp))
 
+            // ATLAS AVATAR
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -349,6 +366,7 @@ fun AtlasApp() {
 
             Spacer(Modifier.height(8.dp))
 
+            // RUANG PERBUALAN
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -367,6 +385,7 @@ fun AtlasApp() {
             ) {
 
                 item {
+
                     if (visibleMessages.isEmpty()) {
 
                         Column(
@@ -456,6 +475,7 @@ fun AtlasApp() {
 
             Spacer(Modifier.height(12.dp))
 
+            // INPUT TEKS
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
