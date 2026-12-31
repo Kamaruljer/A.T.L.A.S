@@ -66,6 +66,7 @@ fun AtlasApp() {
 
     val context = LocalContext.current
 
+    // Pangkalan data ATLAS
     val database = remember {
         AtlasDatabase.getDatabase(context)
     }
@@ -74,7 +75,7 @@ fun AtlasApp() {
         database.chatMessageDao()
     }
 
-    // Ambil semua sejarah daripada pangkalan data
+    // Ambil semua sejarah perbualan
     val messages by dao.getAllMessages()
         .collectAsState(initial = emptyList())
 
@@ -83,13 +84,14 @@ fun AtlasApp() {
         System.currentTimeMillis()
     }
 
-    // Paparkan mesej sesi semasa sahaja
+    // Paparan mesej sesi semasa sahaja
     val visibleMessages = messages.filter {
         it.timestamp >= sessionStartTime
     }
 
     val scope = rememberCoroutineScope()
 
+    // Enjin AI ATLAS
     val aiProvider = remember {
         FirebaseGeminiProvider()
     }
@@ -115,9 +117,14 @@ fun AtlasApp() {
                 .padding(18.dp)
         ) {
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // HEADER
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
 
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
 
                     Text(
                         "A.T.L.A.S.",
@@ -139,7 +146,8 @@ fun AtlasApp() {
                 ) {
 
                     Text(
-                        if (isLoading) "● THINKING" else "● CORE ONLINE",
+                        if (isLoading) "● THINKING"
+                        else "● CORE ONLINE",
                         color = Cyan,
                         fontSize = 10.sp,
                         modifier = Modifier.padding(
@@ -152,6 +160,7 @@ fun AtlasApp() {
 
             Spacer(Modifier.height(28.dp))
 
+            // ATLAS AVATAR
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -189,7 +198,11 @@ fun AtlasApp() {
                                 ),
                                 CircleShape
                             )
-                            .border(1.dp, Cyan, CircleShape),
+                            .border(
+                                1.dp,
+                                Cyan,
+                                CircleShape
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
 
@@ -210,7 +223,9 @@ fun AtlasApp() {
                     "A T L A S   /   READY",
                     color = Muted,
                     fontSize = 9.sp,
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier.align(
+                        Alignment.BottomCenter
+                    )
                 )
             }
 
@@ -223,6 +238,7 @@ fun AtlasApp() {
 
             Spacer(Modifier.height(8.dp))
 
+            // RUANG PERBUALAN
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -240,28 +256,49 @@ fun AtlasApp() {
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
 
-                // Paparan sapaan apabila sesi masih kosong
+                // PENGENALAN ATLAS
                 item {
+
                     if (visibleMessages.isEmpty()) {
 
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 35.dp),
+                                .padding(
+                                    horizontal = 8.dp,
+                                    vertical = 30.dp
+                                ),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
 
                             Text(
                                 "Salam, Tuan.",
                                 color = Cyan,
-                                fontSize = 20.sp,
+                                fontSize = 21.sp,
                                 fontWeight = FontWeight.Bold
                             )
 
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
 
                             Text(
-                                "A.T.L.A.S. sedia membantu Tuan.",
+                                "Saya A.T.L.A.S.",
+                                color = Color.White,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            Spacer(Modifier.height(6.dp))
+
+                            Text(
+                                "Autonomous Technology, Learning & Assistance System.",
+                                color = Muted,
+                                fontSize = 11.sp
+                            )
+
+                            Spacer(Modifier.height(12.dp))
+
+                            Text(
+                                "Sistem sedia beroperasi. Apakah yang boleh saya bantu hari ini, Tuan?",
                                 color = Muted,
                                 fontSize = 13.sp
                             )
@@ -269,6 +306,7 @@ fun AtlasApp() {
                     }
                 }
 
+                // MESEJ SESI SEMASA
                 items(
                     items = visibleMessages,
                     key = { it.id }
@@ -277,20 +315,27 @@ fun AtlasApp() {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = if (message.fromUser)
-                            Alignment.End else Alignment.Start
+                            Alignment.End
+                        else
+                            Alignment.Start
                     ) {
 
                         Text(
-                            if (message.fromUser) "YOU" else "ATLAS",
+                            if (message.fromUser) "YOU"
+                            else "ATLAS",
                             color = if (message.fromUser)
-                                Color(0xFFB9C8D2) else Cyan,
+                                Color(0xFFB9C8D2)
+                            else
+                                Cyan,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
 
                         Surface(
                             color = if (message.fromUser)
-                                Color(0xFF12364A) else Color(0xFF102132),
+                                Color(0xFF12364A)
+                            else
+                                Color(0xFF102132),
                             shape = RoundedCornerShape(12.dp)
                         ) {
 
@@ -307,20 +352,30 @@ fun AtlasApp() {
 
             Spacer(Modifier.height(12.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // RUANG INPUT
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
 
                 OutlinedTextField(
                     value = input,
-                    onValueChange = { input = it },
+                    onValueChange = {
+                        input = it
+                    },
                     modifier = Modifier.weight(1f),
                     placeholder = {
-                        Text("Tulis arahan...", color = Muted)
+                        Text(
+                            "Tulis arahan...",
+                            color = Muted
+                        )
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Cyan,
-                        unfocusedBorderColor = Cyan.copy(alpha = 0.3f),
+                        unfocusedBorderColor = Cyan.copy(
+                            alpha = 0.3f
+                        ),
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White,
                         cursorColor = Cyan
@@ -337,10 +392,8 @@ fun AtlasApp() {
 
                         if (text.isNotEmpty()) {
 
-                            // Gunakan sejarah lama sebagai konteks AI
-                            val history = messages.filter {
-                                it.timestamp < sessionStartTime
-                            } + visibleMessages
+                            // Ambil semua sejarah sebelum mesej baharu disimpan
+                            val history = messages
 
                             input = ""
                             isLoading = true
@@ -357,7 +410,7 @@ fun AtlasApp() {
                                         )
                                     )
 
-                                    // Hantar mesej bersama sejarah
+                                    // Hantar mesej dan sejarah kepada AI
                                     val answer = aiProvider.generateReply(
                                         message = text,
                                         history = history
@@ -373,6 +426,7 @@ fun AtlasApp() {
 
                                 } catch (e: Exception) {
 
+                                    // Paparkan ralat jika berlaku kegagalan
                                     dao.insertMessage(
                                         ChatMessageEntity(
                                             message = "Ralat: ${
@@ -401,7 +455,8 @@ fun AtlasApp() {
                 ) {
 
                     Text(
-                        if (isLoading) "..." else "SEND",
+                        if (isLoading) "..."
+                        else "SEND",
                         color = Color.White,
                         fontSize = 11.sp
                     )
@@ -414,7 +469,9 @@ fun AtlasApp() {
                 "FASA 01 • AI ARCHITECTURE",
                 color = Muted,
                 fontSize = 9.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
+                modifier = Modifier.align(
+                    Alignment.CenterHorizontally
+                )
             )
         }
     }
